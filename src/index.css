@@ -1369,6 +1369,189 @@ a {
   cursor: pointer;
 }
 
+.payment-title {
+  margin-top: 16px;
+}
+
+.payment-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.payment-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid #c9c9c9;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.payment-option.active {
+  border-color: #005295;
+  background: #eef5fb;
+  box-shadow: 0 6px 14px rgba(0, 82, 149, 0.16);
+}
+
+.payment-option.upi.active {
+  border-color: #2f874c;
+  background: #eef8f0;
+  box-shadow: 0 6px 14px rgba(47, 135, 76, 0.18);
+}
+
+.payment-option .radio-wrap {
+  width: 24px;
+  min-width: 24px;
+}
+
+.payment-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.payment-text strong {
+  color: #111111;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.payment-text span {
+  color: #6c757d;
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.upi-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: #f43648;
+  color: #ffffff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
+.payment-price {
+  flex: 0 0 auto;
+  color: #111111;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payment-price del {
+  margin-right: 4px;
+  color: #999999;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.price-summary {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px dashed #c9c9c9;
+  border-radius: 10px;
+  background: #fafafa;
+  font-size: 14px;
+}
+
+.price-summary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  color: #444444;
+}
+
+.price-summary .summary-discount {
+  color: #2f874c;
+  font-weight: 600;
+}
+
+.price-summary .free {
+  color: #2f874c;
+  font-weight: 600;
+}
+
+.price-summary .summary-total {
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid #e0e0e0;
+  color: #111111;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.price-summary .summary-total b {
+  color: #c82828;
+}
+
+.payment-error {
+  margin: 0 0 8px;
+  padding-left: 0;
+  text-align: center;
+}
+
+.cod-button.upi-pay {
+  background: #2f874c;
+}
+
+.cod-button:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.success-details {
+  margin: 0 0 18px;
+  overflow: hidden;
+  border: 1px solid #dddddd;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.success-details > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+.success-details > div:not(:last-child) {
+  border-bottom: 1px solid #eeeeee;
+}
+
+.success-details span {
+  flex: 0 0 auto;
+  color: #777777;
+}
+
+.success-details b {
+  color: #111111;
+  font-weight: 700;
+  text-align: right;
+}
+
+.success-details b.paid {
+  color: #2f874c;
+}
+
 @keyframes blink {
   0%,
   90%,
@@ -1470,1083 +1653,5 @@ a {
 
   .site-shell {
     box-shadow: 0 0 24px rgba(0, 0, 0, 0.12);
-  }
-}
-
-/* ===== Cart Badge, Payment Selector, UPI Gateway & Real Order Receipt ===== */
-
-.cart-button {
-  position: relative;
-}
-
-.cart-order-badge {
-  position: absolute;
-  top: -2px;
-  right: -3px;
-  display: flex;
-  min-width: 17px;
-  height: 17px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: #e53935;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.pincode-badge {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  margin: auto 8px auto 0;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.pincode-badge.loading {
-  background: #eef5fb;
-  color: #005295;
-}
-
-.pincode-badge.verified {
-  background: #e8f7ee;
-  color: #1f6f3b;
-}
-
-.payment-methods-block {
-  margin: 14px 0 12px;
-}
-
-.payment-methods-title {
-  margin: 0 0 10px;
-  color: #111111;
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 20px;
-  text-align: left;
-}
-
-.payment-method-card {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 9px;
-  padding: 11px 12px;
-  border: 1.5px solid #d5d8dc;
-  border-radius: 10px;
-  background: #ffffff;
-  cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.payment-method-card.upi-card.selected {
-  border-color: #1f8b44;
-  background: #f2fbf5;
-  box-shadow: 0 4px 12px rgba(31, 139, 68, 0.12);
-}
-
-.payment-method-card.cod-card.selected {
-  border-color: #005295;
-  background: #f2f8fd;
-  box-shadow: 0 4px 12px rgba(0, 82, 149, 0.12);
-}
-
-.pm-left {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.pm-left input[type="radio"] {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
-  margin: 2px 0 0;
-  accent-color: #005295;
-}
-
-.payment-method-card.upi-card .pm-left input[type="radio"] {
-  accent-color: #1f8b44;
-}
-
-.pm-texts {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.pm-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.pm-title-row strong {
-  color: #111111;
-  font-size: 14.5px;
-  font-weight: 700;
-  line-height: 18px;
-}
-
-.pm-badge {
-  display: inline-block;
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 14px;
-  letter-spacing: 0.2px;
-}
-
-.pm-badge.green {
-  background: #198754;
-  color: #ffffff;
-}
-
-.pm-badge.blue {
-  background: #005295;
-  color: #ffffff;
-}
-
-.pm-sub {
-  color: #555555;
-  font-size: 11.5px;
-  line-height: 15px;
-}
-
-.pm-price {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  text-align: right;
-}
-
-.pm-price del {
-  color: #888888;
-  font-size: 12px;
-  line-height: 14px;
-}
-
-.pm-price strong {
-  color: #111111;
-  font-size: 17px;
-  font-weight: 800;
-  line-height: 21px;
-}
-
-.payment-method-card.upi-card .pm-price strong {
-  color: #147a38;
-}
-
-.checkout-bill-box {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border: 1px solid #e3e6ea;
-  border-radius: 10px;
-  background: #fafafa;
-}
-
-.bill-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 5px;
-  color: #444444;
-  font-size: 13px;
-  line-height: 19px;
-}
-
-.bill-row.green {
-  color: #198754;
-  font-weight: 600;
-}
-
-.bill-row .free-text {
-  color: #198754;
-  font-weight: 700;
-}
-
-.bill-row.final {
-  margin: 7px 0 0;
-  padding-top: 7px;
-  border-top: 1px dashed #cccccc;
-  color: #111111;
-  font-size: 14.5px;
-  font-weight: 800;
-}
-
-.checkout-dual-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.checkout-dual-actions .cod-button {
-  margin: 0;
-  min-height: 56px;
-}
-
-.cod-button.upi-submit-btn {
-  background: #0a9400;
-}
-
-.cod-button.cod-submit-btn {
-  background: #005295;
-}
-
-/* Processing Overlay */
-.processing-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(255, 255, 255, 0.94);
-}
-
-.processing-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 20px;
-  border: 1px solid #e5e7eb;
-  border-radius: 14px;
-  background: #ffffff;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
-  text-align: center;
-}
-
-.processing-spinner {
-  width: 44px;
-  height: 44px;
-  margin-bottom: 14px;
-  border: 4px solid #e3edf7;
-  border-top-color: #005295;
-  border-radius: 50%;
-  animation: spin 0.75s linear infinite;
-}
-
-.processing-card p {
-  margin: 0 0 6px;
-  color: #111111;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 21px;
-}
-
-.processing-card span {
-  color: #666666;
-  font-size: 12px;
-}
-
-/* UPI Payment Step */
-.upi-step-wrap {
-  display: flex;
-  min-height: 100%;
-  flex-direction: column;
-  background: #ffffff;
-}
-
-.upi-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  background: #005295;
-  color: #ffffff;
-}
-
-.upi-back-btn {
-  padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.upi-header-title {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.form-close-button.upi-close {
-  margin: 0;
-}
-
-.upi-amount-banner {
-  padding: 12px 14px;
-  border-bottom: 1px solid #dcefe2;
-  background: linear-gradient(180deg, #effaf3 0%, #e4f6eb 100%);
-}
-
-.upi-amount-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.upi-pay-label {
-  display: block;
-  color: #1f6f3b;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 16px;
-}
-
-.upi-pay-figures {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.upi-pay-figures strong {
-  color: #111111;
-  font-size: 24px;
-  font-weight: 800;
-  line-height: 28px;
-}
-
-.upi-pay-figures del {
-  color: #777777;
-  font-size: 14px;
-}
-
-.upi-timer-pill {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid #cce6d4;
-  color: #1f6f3b;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.upi-saving-note {
-  margin-top: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: #198754;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 17px;
-  text-align: center;
-}
-
-.upi-body-inner {
-  padding: 14px;
-}
-
-.upi-section-heading {
-  margin: 0 0 9px;
-  color: #222222;
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
-.upi-apps-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.upi-app-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 9px 4px;
-  border: 1.5px solid #e0e0e0;
-  border-radius: 10px;
-  background: #ffffff;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.upi-app-tile.selected {
-  border-color: #198754;
-  background: #f3fbf6;
-  box-shadow: 0 3px 9px rgba(25, 135, 84, 0.14);
-}
-
-.upi-app-badge {
-  display: flex;
-  width: 38px;
-  height: 38px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.upi-app-name {
-  color: #222222;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 14px;
-  text-align: center;
-}
-
-.upi-mode-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 12px;
-  padding: 4px;
-  border-radius: 9px;
-  background: #f1f3f5;
-}
-
-.upi-mode-tabs button {
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #495057;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.upi-mode-tabs button.active {
-  background: #ffffff;
-  color: #005295;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
-}
-
-.upi-qr-card,
-.upi-vpa-card {
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid #e2e6ea;
-  border-radius: 12px;
-  background: #fafafa;
-  text-align: center;
-}
-
-.upi-qr-frame {
-  display: inline-block;
-  padding: 8px;
-  border: 1px solid #dfe3e8;
-  border-radius: 10px;
-  background: #ffffff;
-}
-
-.upi-qr-frame img {
-  display: block;
-  width: 168px;
-  height: 168px;
-}
-
-.upi-qr-caption {
-  margin: 8px 0;
-  color: #555555;
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.upi-merchant-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 7px 10px;
-  border: 1px dashed #c8d1dc;
-  border-radius: 8px;
-  background: #ffffff;
-  font-size: 12.5px;
-}
-
-.upi-merchant-row button {
-  padding: 3px 9px;
-  border: 0;
-  border-radius: 5px;
-  background: #eef5fb;
-  color: #005295;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.upi-utr-box input,
-.upi-vpa-input {
-  width: 100%;
-  height: 44px;
-  padding: 8px 12px;
-  border: 1px solid #ced4da;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #111111;
-  font-size: 14px;
-  outline: none;
-}
-
-.upi-utr-box input:focus,
-.upi-vpa-input:focus {
-  border-color: #198754;
-}
-
-.upi-vpa-card {
-  text-align: left;
-}
-
-.upi-vpa-label {
-  display: block;
-  margin-bottom: 6px;
-  color: #222222;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.upi-vpa-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.upi-vpa-chips button {
-  padding: 4px 10px;
-  border: 1px solid #d0d7de;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #005295;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.upi-error-msg {
-  margin: 0 0 10px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: #fff1f2;
-  color: #dc3545;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.upi-confirm-btn {
-  display: flex;
-  width: 100%;
-  min-height: 54px;
-  align-items: center;
-  justify-content: center;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 10px;
-  background: #0a9400;
-  box-shadow: 0 4px 14px rgba(10, 148, 0, 0.28);
-  color: #ffffff;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.switch-cod-link {
-  display: block;
-  width: 100%;
-  margin-top: 12px;
-  padding: 8px 6px;
-  border: 0;
-  background: transparent;
-  color: #005295;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-/* Official Order Placed Receipt */
-.order-receipt {
-  padding: 0 0 24px;
-  background: #ffffff;
-}
-
-.receipt-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  background: #005295;
-  color: #ffffff;
-}
-
-.receipt-brand {
-  font-size: 14.5px;
-  font-weight: 700;
-}
-
-.receipt-close-btn {
-  display: flex;
-  width: 28px;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #005295;
-  font-family: Arial, sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.receipt-hero {
-  padding: 20px 14px 16px;
-  border-bottom: 1px solid #eaecef;
-  background: linear-gradient(180deg, #f3fbf6 0%, #ffffff 100%);
-  text-align: center;
-}
-
-.receipt-check-circle {
-  display: grid;
-  width: 62px;
-  height: 62px;
-  margin: 0 auto 12px;
-  place-items: center;
-  border-radius: 50%;
-  background: #198754;
-  box-shadow: 0 6px 18px rgba(25, 135, 84, 0.28);
-  color: #ffffff;
-  font-size: 32px;
-  font-weight: 800;
-}
-
-.receipt-hero h2 {
-  margin: 0 0 6px;
-  color: #146c43;
-  font-size: 21px;
-  font-weight: 800;
-  line-height: 27px;
-}
-
-.receipt-hero > p {
-  margin: 0 0 12px;
-  color: #495057;
-  font-size: 13.5px;
-  line-height: 20px;
-}
-
-.receipt-order-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 12px;
-}
-
-.receipt-id-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid #cfe2f3;
-  border-radius: 999px;
-  background: #eef5fb;
-  color: #005295;
-  font-size: 13px;
-}
-
-.receipt-id-pill button {
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: #005295;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.receipt-timestamp {
-  color: #6c757d;
-  font-size: 12px;
-}
-
-.receipt-payment-banner {
-  padding: 10px 12px;
-  border-radius: 10px;
-  text-align: left;
-}
-
-.receipt-payment-banner.paid {
-  border: 1px solid #b7e4c7;
-  background: #e9f7ef;
-  color: #145a32;
-}
-
-.receipt-payment-banner.cod {
-  border: 1px solid #b8daff;
-  background: #eef6ff;
-  color: #004085;
-}
-
-.payment-banner-title {
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 18px;
-}
-
-.payment-banner-sub {
-  margin-top: 3px;
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-.payment-banner-utr {
-  margin-top: 4px;
-  font-family: monospace;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.receipt-section {
-  margin: 12px 14px 0;
-  padding: 12px;
-  border: 1px solid #e5e8ec;
-  border-radius: 10px;
-  background: #ffffff;
-}
-
-.receipt-section-title {
-  margin: 0 0 10px;
-  color: #111111;
-  font-size: 14px;
-  font-weight: 800;
-  line-height: 18px;
-}
-
-.receipt-tracker {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.tracker-step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tracker-dot {
-  display: flex;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: #e9ecef;
-  color: #495057;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.tracker-step.done .tracker-dot {
-  background: #198754;
-  color: #ffffff;
-}
-
-.tracker-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.tracker-info strong {
-  color: #212529;
-  font-size: 13px;
-  line-height: 17px;
-}
-
-.tracker-info span {
-  color: #6c757d;
-  font-size: 11.5px;
-  line-height: 16px;
-}
-
-.receipt-item-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #eee;
-}
-
-.receipt-item-row img {
-  width: 64px;
-  height: 64px;
-  border-radius: 8px;
-  object-fit: contain;
-}
-
-.receipt-item-details {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.receipt-item-details strong {
-  color: #111111;
-  font-size: 13.5px;
-  line-height: 18px;
-}
-
-.receipt-item-details span {
-  color: #666666;
-  font-size: 12px;
-}
-
-.receipt-item-details b {
-  color: #c82828;
-  font-size: 15px;
-}
-
-.receipt-bill-rows {
-  margin-top: 10px;
-}
-
-.bill-line {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 5px;
-  color: #444444;
-  font-size: 12.5px;
-}
-
-.bill-line.discount {
-  color: #198754;
-  font-weight: 600;
-}
-
-.bill-line .free-tag {
-  color: #198754;
-  font-weight: 700;
-}
-
-.bill-line.total {
-  margin-top: 7px;
-  padding-top: 7px;
-  border-top: 1px dashed #cccccc;
-  color: #111111;
-  font-size: 14px;
-  font-weight: 800;
-}
-
-.receipt-address-box {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: #444444;
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-.receipt-address-box strong {
-  color: #111111;
-  font-size: 13.5px;
-}
-
-.receipt-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 14px 14px 0;
-}
-
-.receipt-secondary-btn {
-  padding: 10px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #f8fafc;
-  color: #1e293b;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.order-receipt .continue-button {
-  display: block;
-  width: calc(100% - 28px);
-  margin: 12px 14px 0;
-}
-
-/* My Orders Modal */
-.orders-list-wrap {
-  padding: 14px;
-}
-
-.empty-orders-box {
-  padding: 36px 16px;
-  text-align: center;
-}
-
-.empty-orders-icon {
-  margin-bottom: 10px;
-  font-size: 40px;
-}
-
-.empty-orders-box h3 {
-  margin: 0 0 8px;
-  color: #111111;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-.empty-orders-box p {
-  margin: 0 0 18px;
-  color: #555555;
-  font-size: 13.5px;
-  line-height: 20px;
-}
-
-.saved-order-card {
-  margin-bottom: 12px;
-  padding: 12px;
-  border: 1px solid #dfe3e8;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-}
-
-.saved-order-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #f0f2f4;
-}
-
-.saved-order-top strong {
-  display: block;
-  color: #111111;
-  font-size: 13.5px;
-}
-
-.saved-order-top span {
-  color: #6c757d;
-  font-size: 11.5px;
-}
-
-.saved-order-badge {
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.saved-order-badge.upi {
-  background: #e8f7ee;
-  color: #146c43;
-}
-
-.saved-order-badge.cod {
-  background: #eef5fb;
-  color: #005295;
-}
-
-.saved-order-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-}
-
-.saved-order-item img {
-  width: 52px;
-  height: 52px;
-  border-radius: 6px;
-  object-fit: contain;
-}
-
-.saved-order-item div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.saved-order-item strong {
-  color: #111111;
-  font-size: 13px;
-  line-height: 17px;
-}
-
-.saved-order-item span {
-  color: #198754;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.saved-order-item small {
-  color: #6c757d;
-  font-family: monospace;
-  font-size: 11px;
-}
-
-.saved-order-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 8px;
-  border-top: 1px dashed #e5e7eb;
-  color: #495057;
-  font-size: 11.5px;
-  line-height: 17px;
-}
-
-.status-confirmed {
-  color: #198754;
-  font-weight: 700;
-}
-
-@media print {
-  .site-shell > *:not(.checkout-modal),
-  .receipt-topbar button,
-  .receipt-actions,
-  .order-receipt .continue-button {
-    display: none !important;
-  }
-
-  .checkout-modal,
-  .checkout-dialog,
-  .checkout-body {
-    position: static !important;
-    max-width: 100% !important;
-    max-height: none !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    box-shadow: none !important;
   }
 }
