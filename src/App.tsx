@@ -21,7 +21,7 @@ const images = {
   drain2: "/images/drain-2.jpg",
   drain3: "/images/drain-3.jpg",
   drain4: "/images/drain-4.jpg",
-  use1: "/images/use-1.webp",
+  use1: "/images/use-1-slow.webp",
   use2: "/images/use-2.webp",
   payment: "/images/payment-icons.png",
 };
