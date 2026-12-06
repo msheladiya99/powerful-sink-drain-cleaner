@@ -1,15 +1,15 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { CheckoutModal, MyOrdersModal } from "./CheckoutModal";
 import {
   CartIcon,
   DiscountIcon,
   EyeIcon,
-  FieldIcon,
-  FieldIconName,
   MenuIcon,
   SocialIcon,
   StarRating,
   TimelineIcon,
 } from "./icons";
+import { loadPlacedOrders, PlacedOrder, savePlacedOrder } from "./orderTypes";
 
 const images = {
   logo: "/images/logo.png",
@@ -82,24 +82,6 @@ const reviews = [
     comments: 22,
   },
 ];
-
-type FormKey = "phone" | "name" | "address1" | "address2" | "pincode" | "city" | "state";
-type FormState = Record<FormKey, string>;
-type FormErrors = Partial<Record<FormKey, string>>;
-
-const initialForm: FormState = {
-  phone: "",
-  name: "",
-  address1: "",
-  address2: "",
-  pincode: "",
-  city: "",
-  state: "",
-};
-
-const ORDER_PRICE = 599;
-const ORDER_MRP = 999;
-const UPI_OFF_PERCENT = 10;
 
 function ordinal(day: number) {
   const suffixes = ["th", "st", "nd", "rd"];
@@ -253,20 +235,16 @@ function OrderButton({
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [ordersModalOpen, setOrdersModalOpen] = useState(false);
+  const [placedOrders, setPlacedOrders] = useState<PlacedOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [viewerCount, setViewerCount] = useState(68);
   const [stickyVisible, setStickyVisible] = useState(false);
-  const [form, setForm] = useState<FormState>(initialForm);
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [orderPlaced, setOrderPlaced] = useState(false);
-  const [orderNumber, setOrderNumber] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
-  const [placingOrder, setPlacingOrder] = useState(false);
   const deliveryDates = getDeliveryDates();
 
-  const upiDiscount = Math.round((ORDER_PRICE * UPI_OFF_PERCENT) / 100);
-  const orderTotal = paymentMethod === "upi" ? ORDER_PRICE - upiDiscount : ORDER_PRICE;
-  const totalSaving = ORDER_MRP - orderTotal;
+  useEffect(() => {
+    setPlacedOrders(loadPlacedOrders());
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -283,17 +261,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = menuOpen || checkoutOpen ? "hidden" : "";
+    document.body.style.overflow = menuOpen || checkoutOpen || ordersModalOpen ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [menuOpen, checkoutOpen]);
+  }, [menuOpen, checkoutOpen, ordersModalOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMenuOpen(false);
         setCheckoutOpen(false);
+        setOrdersModalOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -309,75 +288,10 @@ export default function App() {
     }, 650);
   };
 
-  const closeCheckout = () => {
-    setCheckoutOpen(false);
-    if (orderPlaced) {
-      setOrderPlaced(false);
-      setForm(initialForm);
-      setPaymentMethod("cod");
-    }
+  const handleOrderPlaced = (order: PlacedOrder) => {
+    const updated = savePlacedOrder(order);
+    setPlacedOrders(updated);
   };
-
-  const updateField = (key: FormKey, value: string) => {
-    let nextValue = value;
-    if (key === "phone") nextValue = value.replace(/\D/g, "").slice(0, 10);
-    if (key === "pincode") nextValue = value.replace(/\D/g, "").slice(0, 6);
-
-    setForm((current) => ({ ...current, [key]: nextValue }));
-    if (errors[key]) {
-      setErrors((current) => ({ ...current, [key]: undefined }));
-    }
-  };
-
-  const submitOrder = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextErrors: FormErrors = {};
-
-    if (!/^\d{10}$/.test(form.phone)) nextErrors.phone = "Enter a valid 10-digit phone number.";
-    if (!form.name.trim()) nextErrors.name = "Please enter your full name.";
-    if (!form.address1.trim()) nextErrors.address1 = "Please enter your delivery address.";
-    if (!/^\d{6}$/.test(form.pincode)) nextErrors.pincode = "Enter a valid 6-digit pincode.";
-    if (!form.city.trim()) nextErrors.city = "Please enter your city.";
-    if (!form.state.trim()) nextErrors.state = "Please enter your state.";
-
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-
-    setPlacingOrder(true);
-    window.setTimeout(() => {
-      setOrderNumber(`SR${Date.now().toString().slice(-8)}`);
-      setOrderPlaced(true);
-      setPlacingOrder(false);
-    }, 1100);
-  };
-
-  const formFields: Array<{
-    key: FormKey;
-    label: string;
-    placeholder: string;
-    icon: FieldIconName;
-    required?: boolean;
-    inputMode?: "numeric" | "text";
-  }> = [
-    { key: "phone", label: "Phone No.", placeholder: "Phone Number", icon: "phone", required: true, inputMode: "numeric" },
-    { key: "name", label: "Full Name", placeholder: "Full Name", icon: "user", required: true },
-    {
-      key: "address1",
-      label: "Address1",
-      placeholder: "Full Address-House No. & Colony/Apartment",
-      icon: "pin",
-      required: true,
-    },
-    {
-      key: "address2",
-      label: "Address 2",
-      placeholder: "Nearby School/Shop/Hospital",
-      icon: "home",
-    },
-    { key: "pincode", label: "Pincode", placeholder: "Pincode", icon: "mail", required: true, inputMode: "numeric" },
-    { key: "city", label: "City", placeholder: "City", icon: "city", required: true },
-    { key: "state", label: "State", placeholder: "State", icon: "state", required: true },
-  ];
 
   return (
     <div className="site-shell">
@@ -394,8 +308,14 @@ export default function App() {
           </a>
         </div>
 
-        <button className="nav-icon-button cart-button" type="button" aria-label="Shopping cart">
+        <button
+          className="nav-icon-button cart-button"
+          type="button"
+          aria-label="My orders"
+          onClick={() => setOrdersModalOpen(true)}
+        >
           <CartIcon />
+          {placedOrders.length > 0 && <span className="cart-order-badge">{placedOrders.length}</span>}
         </button>
       </nav>
 
@@ -577,214 +497,36 @@ export default function App() {
         </p>
       </footer>
 
-      {stickyVisible && !checkoutOpen && (
+      {stickyVisible && !checkoutOpen && !ordersModalOpen && (
         <div className="sticky-order">
           <OrderButton loading={loading} onClick={openCheckout} sticky />
         </div>
       )}
 
       {checkoutOpen && (
-        <div className="checkout-modal" role="dialog" aria-modal="true" aria-label="Checkout">
-          <div className="checkout-dialog">
-            <div className="checkout-body">
-              {orderPlaced ? (
-                <div className="order-success">
-                  <button className="success-close" type="button" aria-label="Close" onClick={closeCheckout}>
-                    ×
-                  </button>
-                  <div className="success-icon">✓</div>
-                  <h2>Order Placed Successfully!</h2>
-                  <p>
-                    Thank you, {form.name}. Your order has been received
-                    {paymentMethod === "upi" ? " — complete your UPI payment to confirm it." : " and will be delivered soon."}
-                  </p>
-                  <div className="success-order-number">Order ID: {orderNumber}</div>
-                  <div className="success-summary">
-                    <img src={images.product} alt="Powerful Sink and Drain Cleaner" />
-                    <div>
-                      <strong>Powerful Sink &amp; Drain Cleaner</strong>
-                      <span>Buy 1 Get 3 Free</span>
-                      <b>₹{orderTotal}.00</b>
-                    </div>
-                  </div>
-                  <div className="success-details">
-                    <div>
-                      <span>Payment Method</span>
-                      <b>{paymentMethod === "upi" ? "UPI (Prepaid)" : "Cash on Delivery"}</b>
-                    </div>
-                    <div>
-                      <span>{paymentMethod === "upi" ? "Amount Payable" : "Pay on Delivery"}</span>
-                      <b className={paymentMethod === "upi" ? "paid" : ""}>₹{orderTotal}.00</b>
-                    </div>
-                    <div>
-                      <span>Expected Delivery</span>
-                      <b>{deliveryDates.delivered}</b>
-                    </div>
-                    <div>
-                      <span>Deliver To</span>
-                      <b>
-                        {form.city}, {form.state} - {form.pincode}
-                      </b>
-                    </div>
-                  </div>
-                  <p className="success-note">
-                    {paymentMethod === "upi"
-                      ? `A secure UPI payment link has been sent via SMS & WhatsApp to ${form.phone}. Pay ₹${orderTotal}.00 to confirm your order (10% OFF already applied).`
-                      : `Our team will contact you on ${form.phone} to confirm your order. Please keep ₹${orderTotal}.00 ready at the time of delivery.`}
-                  </p>
-                  <button type="button" className="continue-button" onClick={closeCheckout}>
-                    Continue Shopping
-                  </button>
-                </div>
-              ) : (
-                <form autoComplete="off" onSubmit={submitOrder}>
-                  <div className="shipping-banner">
-                    <span>👉Please Enter your Full and Correct Delivery Address</span>
-                    <button type="button" className="form-close-button" aria-label="Close checkout" onClick={closeCheckout}>
-                      ×
-                    </button>
-                  </div>
+        <CheckoutModal
+          productImage={images.product}
+          paymentIconsImage={images.payment}
+          deliveryDates={deliveryDates}
+          onClose={() => setCheckoutOpen(false)}
+          onOrderPlaced={handleOrderPlaced}
+          onOpenMyOrders={() => {
+            setCheckoutOpen(false);
+            setOrdersModalOpen(true);
+          }}
+        />
+      )}
 
-                  <div className="saving-banner">🎉 You're saving ₹{totalSaving} 🎉!</div>
-
-                  <div className="checkout-product">
-                    <div className="checkout-product-image">
-                      <img src={images.product} alt="Product" />
-                    </div>
-                    <div className="checkout-product-info">
-                      <h6>
-                        <strong>Powerful Sink &amp; Drain Cle...</strong>
-                      </h6>
-                      <div className="checkout-prices">
-                        <span className="checkout-old-price">₹999.00</span>
-                        <span className="checkout-current-price">₹599.00</span>
-                      </div>
-                      <p className="discount-label">40% Off</p>
-                    </div>
-                  </div>
-
-                  <div className="offer-wrap">
-                    <label className="offer-option active">
-                      <span className="radio-wrap">
-                        <input type="radio" name="quantity" value="buy 1" defaultChecked readOnly />
-                      </span>
-                      <span className="offer-text">
-                        <strong>BUY 1 GET 3</strong> - <span>₹ 599</span>
-                      </span>
-                    </label>
-                  </div>
-
-                  <div className="checkout-form">
-                    <h4 className="shipping-details-title">Enter Shipping Details</h4>
-                    {formFields.map((field) => (
-                      <div className="form-field" key={field.key}>
-                        <label className="form-label">
-                          {field.label}
-                          {field.required && <span className="required">*</span>}
-                        </label>
-                        <div className={`input-group ${errors[field.key] ? "has-error" : ""}`}>
-                          <span className="input-icon">
-                            <FieldIcon name={field.icon} />
-                          </span>
-                          <input
-                            type="text"
-                            inputMode={field.inputMode}
-                            className="form-control"
-                            placeholder={field.placeholder}
-                            aria-label={field.label}
-                            required={field.required}
-                            value={form[field.key]}
-                            onChange={(event) => updateField(field.key, event.target.value)}
-                          />
-                        </div>
-                        {errors[field.key] && <p className="field-error">{errors[field.key]}</p>}
-                      </div>
-                    ))}
-
-                    <h4 className="shipping-details-title payment-title">Select Payment Method</h4>
-                    <div className="payment-methods">
-                      <label className={`payment-option ${paymentMethod === "cod" ? "active" : ""}`}>
-                        <span className="radio-wrap">
-                          <input
-                            type="radio"
-                            name="payment-method"
-                            checked={paymentMethod === "cod"}
-                            onChange={() => setPaymentMethod("cod")}
-                          />
-                        </span>
-                        <span className="payment-text">
-                          <strong>Cash on Delivery</strong>
-                          <span>Pay full amount when your order arrives</span>
-                        </span>
-                        <b className="payment-price">₹{ORDER_PRICE}</b>
-                      </label>
-
-                      <label className={`payment-option upi ${paymentMethod === "upi" ? "active" : ""}`}>
-                        <span className="radio-wrap">
-                          <input
-                            type="radio"
-                            name="payment-method"
-                            checked={paymentMethod === "upi"}
-                            onChange={() => setPaymentMethod("upi")}
-                          />
-                        </span>
-                        <span className="payment-text">
-                          <strong>
-                            UPI Payment <em className="upi-badge">10% OFF</em>
-                          </strong>
-                          <span>Pay now via GPay / PhonePe / Paytm</span>
-                        </span>
-                        <b className="payment-price">
-                          <del>₹{ORDER_PRICE}</del> ₹{ORDER_PRICE - upiDiscount}
-                        </b>
-                      </label>
-                    </div>
-
-                    <div className="price-summary">
-                      <div>
-                        <span>Order Total (Buy 1 Get 3 Free)</span>
-                        <span>₹{ORDER_PRICE}.00</span>
-                      </div>
-                      {paymentMethod === "upi" && (
-                        <div className="summary-discount">
-                          <span>UPI Discount (10% OFF)</span>
-                          <span>− ₹{upiDiscount}.00</span>
-                        </div>
-                      )}
-                      <div>
-                        <span>Delivery Charges</span>
-                        <span className="free">FREE</span>
-                      </div>
-                      <div className="summary-total">
-                        <span>{paymentMethod === "upi" ? "Pay Now" : "Pay on Delivery"}</span>
-                        <b>₹{orderTotal}.00</b>
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      className={`cod-button ${paymentMethod === "upi" ? "upi-pay" : ""}`}
-                      disabled={placingOrder}
-                    >
-                      <span>
-                        {placingOrder
-                          ? "Processing Your Order..."
-                          : paymentMethod === "upi"
-                            ? `Pay ₹${orderTotal}.00 via UPI`
-                            : `Cash On Delivery - ₹${ORDER_PRICE}.00`}
-                      </span>
-                      {placingOrder && <span className="button-loader" aria-label="Processing" />}
-                    </button>
-                  </div>
-
-                  <div className="payment-icons">
-                    <img src={images.payment} alt="Accepted payment methods" />
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        </div>
+      {ordersModalOpen && (
+        <MyOrdersModal
+          orders={placedOrders}
+          productImage={images.product}
+          onClose={() => setOrdersModalOpen(false)}
+          onStartOrder={() => {
+            setOrdersModalOpen(false);
+            setCheckoutOpen(true);
+          }}
+        />
       )}
     </div>
   );
