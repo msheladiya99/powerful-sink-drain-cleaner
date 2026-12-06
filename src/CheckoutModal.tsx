@@ -2,20 +2,31 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { FieldIcon, FieldIconName } from "./icons";
 import {
+  clearPendingCheckout,
   COD_PRICE,
   FormErrors,
   FormKey,
   FormState,
-  MERCHANT_NAME,
-  MERCHANT_UPI_ID,
+  loadRuntimeRazorpayConfig,
   MRP_PRICE,
   PaymentMethod,
   PlacedOrder,
   PRODUCT_DISCOUNT,
+  RuntimeRazorpayConfig,
+  savePendingCheckout,
+  saveRuntimeRazorpayConfig,
   UPI_DISCOUNT_AMOUNT,
   UPI_DISCOUNT_PERCENT,
   UPI_PRICE,
 } from "./orderTypes";
+import {
+  createRazorpaySession,
+  fetchRazorpayStatus,
+  loadRazorpayCheckoutScript,
+  openRazorpayStandardCheckout,
+  RazorpayServerStatus,
+  verifyRazorpayPayment,
+} from "./razorpayClient";
 
 interface DeliveryDates {
   ordered: string;
@@ -27,6 +38,7 @@ interface CheckoutModalProps {
   productImage: string;
   paymentIconsImage: string;
   deliveryDates: DeliveryDates;
+  initialConfirmedOrder?: PlacedOrder | null;
   onClose: () => void;
   onOrderPlaced: (order: PlacedOrder) => void;
   onOpenMyOrders: () => void;
@@ -42,25 +54,9 @@ const initialForm: FormState = {
   state: "",
 };
 
-const UPI_APPS = [
-  { id: "gpay", name: "Google Pay", badgeBg: "#eef4ff", badgeColor: "#1a73e8", short: "GPay" },
-  { id: "phonepe", name: "PhonePe", badgeBg: "#f3ecff", badgeColor: "#5f259f", short: "Pe" },
-  { id: "paytm", name: "Paytm", badgeBg: "#e8f7ff", badgeColor: "#00baf2", short: "Paytm" },
-  { id: "bhim", name: "BHIM UPI", badgeBg: "#fff2e6", badgeColor: "#e65c00", short: "UPI" },
-];
-
 function generateOrderId() {
   const num = Math.floor(100000 + Math.random() * 900000);
   return `SR-${num}`;
-}
-
-function generateUtr() {
-  const prefix = "434";
-  let rest = "";
-  for (let i = 0; i < 9; i += 1) {
-    rest += Math.floor(Math.random() * 10).toString();
-  }
-  return prefix + rest;
 }
 
 function formatTimestamp(date: Date) {
@@ -77,55 +73,68 @@ export function CheckoutModal({
   productImage,
   paymentIconsImage,
   deliveryDates,
+  initialConfirmedOrder = null,
   onClose,
   onOrderPlaced,
   onOpenMyOrders,
 }: CheckoutModalProps) {
-  const [step, setStep] = useState<"address" | "upi" | "confirmed">("address");
+  const [step, setStep] = useState<"address" | "razorpay" | "confirmed">(
+    initialConfirmedOrder ? "confirmed" : "address"
+  );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
-  const [form, setForm] = useState<FormState>(initialForm);
+  const [form, setForm] = useState<FormState>(
+    initialConfirmedOrder ? initialConfirmedOrder.customer : initialForm
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const [pincodeStatus, setPincodeStatus] = useState<"idle" | "loading" | "verified" | "manual">("idle");
   const [submitting, setSubmitting] = useState(false);
   const [submittingMessage, setSubmittingMessage] = useState("");
 
-  // UPI payment step states
-  const [pendingOrderId] = useState(() => generateOrderId());
-  const [upiMode, setUpiMode] = useState<"qr" | "vpa">("qr");
-  const [selectedUpiApp, setSelectedUpiApp] = useState<string>("gpay");
-  const [upiVpa, setUpiVpa] = useState("");
-  const [utrInput, setUtrInput] = useState("");
-  const [upiError, setUpiError] = useState("");
-  const [qrDataUrl, setQrDataUrl] = useState("");
-  const [copiedUpi, setCopiedUpi] = useState(false);
-  const [copiedOrder, setCopiedOrder] = useState(false);
-  const [upiSecondsLeft, setUpiSecondsLeft] = useState(300);
+  const [pendingOrderId] = useState(() => initialConfirmedOrder?.orderId || generateOrderId());
+  const [serverStatus, setServerStatus] = useState<RazorpayServerStatus | null>(null);
+  const [runtimeConfig, setRuntimeConfig] = useState<RuntimeRazorpayConfig>(() =>
+    loadRuntimeRazorpayConfig()
+  );
+  const [showGatewayConfig, setShowGatewayConfig] = useState(false);
 
-  const [confirmedOrder, setConfirmedOrder] = useState<PlacedOrder | null>(null);
+  // Active Razorpay session details
+  const [activeKeyId, setActiveKeyId] = useState("");
+  const [activeRzpOrderId, setActiveRzpOrderId] = useState<string | undefined>(undefined);
+  const [activePaymentLinkUrl, setActivePaymentLinkUrl] = useState<string | null>(null);
+  const [linkQrDataUrl, setLinkQrDataUrl] = useState("");
+  const [rzpError, setRzpError] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedOrder, setCopiedOrder] = useState(false);
+
+  const [confirmedOrder, setConfirmedOrder] = useState<PlacedOrder | null>(initialConfirmedOrder);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
-  const upiUri = `upi://pay?pa=${encodeURIComponent(MERCHANT_UPI_ID)}&pn=${encodeURIComponent(
-    MERCHANT_NAME
-  )}&am=${UPI_PRICE}.00&cu=INR&tn=${encodeURIComponent(`Order ${pendingOrderId}`)}`;
+  useEffect(() => {
+    loadRazorpayCheckoutScript();
+    fetchRazorpayStatus().then((status) => {
+      setServerStatus(status);
+      if (status.keyId) {
+        setActiveKeyId(status.keyId);
+      }
+      if (status.paymentLink) {
+        setActivePaymentLinkUrl(status.paymentLink);
+      }
+    });
+  }, []);
 
   useEffect(() => {
-    QRCode.toDataURL(upiUri, {
-      width: 200,
+    if (!activePaymentLinkUrl) {
+      setLinkQrDataUrl("");
+      return;
+    }
+    QRCode.toDataURL(activePaymentLinkUrl, {
+      width: 190,
       margin: 1,
-      color: { dark: "#111111", light: "#ffffff" },
+      color: { dark: "#005295", light: "#ffffff" },
     })
-      .then((url) => setQrDataUrl(url))
-      .catch(() => setQrDataUrl(""));
-  }, [upiUri]);
-
-  useEffect(() => {
-    if (step !== "upi") return;
-    setUpiSecondsLeft(300);
-    const interval = window.setInterval(() => {
-      setUpiSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [step]);
+      .then((url) => setLinkQrDataUrl(url))
+      .catch(() => setLinkQrDataUrl(""));
+  }, [activePaymentLinkUrl]);
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -204,7 +213,17 @@ export function CheckoutModal({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const finalizeOrder = (method: PaymentMethod, extra?: { upiApp?: string; upiId?: string; utrNumber?: string }) => {
+  const finalizeOrder = (
+    method: PaymentMethod,
+    extra?: {
+      upiApp?: string;
+      upiId?: string;
+      utrNumber?: string;
+      razorpayPaymentId?: string;
+      razorpayOrderId?: string;
+      razorpayPaymentLinkId?: string;
+    }
+  ) => {
     const isUpi = method === "upi";
     const order: PlacedOrder = {
       orderId: pendingOrderId,
@@ -220,14 +239,144 @@ export function CheckoutModal({
       upiApp: extra?.upiApp,
       upiId: extra?.upiId,
       utrNumber: extra?.utrNumber,
+      razorpayPaymentId: extra?.razorpayPaymentId,
+      razorpayOrderId: extra?.razorpayOrderId,
+      razorpayPaymentLinkId: extra?.razorpayPaymentLinkId,
       customer: { ...form },
     };
 
+    clearPendingCheckout();
     onOrderPlaced(order);
     setConfirmedOrder(order);
     setSubmitting(false);
     setSubmittingMessage("");
     setStep("confirmed");
+  };
+
+  const launchCheckoutPopup = async (keyIdToUse: string, rzpOrderIdToUse?: string, cfg?: RuntimeRazorpayConfig) => {
+    setRzpError("");
+    await openRazorpayStandardCheckout({
+      keyId: keyIdToUse,
+      razorpayOrderId: rzpOrderIdToUse,
+      orderReferenceId: pendingOrderId,
+      customer: form,
+      onSuccess: async (response) => {
+        setSubmitting(true);
+        setSubmittingMessage("Verifying Razorpay payment signature...");
+
+        if (response.razorpay_order_id && response.razorpay_signature) {
+          const verification = await verifyRazorpayPayment({
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_signature: response.razorpay_signature,
+            runtimeConfig: cfg || runtimeConfig,
+          });
+
+          if (!verification.verified) {
+            setSubmitting(false);
+            setSubmittingMessage("");
+            setRzpError(verification.error || "Payment verification failed. Please contact support with Payment ID: " + response.razorpay_payment_id);
+            return;
+          }
+
+          finalizeOrder("upi", {
+            upiApp: "Razorpay UPI",
+            upiId: verification.vpa || undefined,
+            utrNumber: verification.utrNumber || undefined,
+            razorpayPaymentId: response.razorpay_payment_id,
+            razorpayOrderId: response.razorpay_order_id,
+          });
+        } else {
+          // Client-key mode without server order_id
+          finalizeOrder("upi", {
+            upiApp: "Razorpay UPI",
+            razorpayPaymentId: response.razorpay_payment_id,
+          });
+        }
+      },
+      onDismiss: () => {
+        setSubmitting(false);
+        setSubmittingMessage("");
+      },
+      onError: (description) => {
+        setSubmitting(false);
+        setSubmittingMessage("");
+        setRzpError(description);
+      },
+    });
+  };
+
+  const initiateRazorpayFlow = async (overrideConfig?: RuntimeRazorpayConfig) => {
+    const cfg = overrideConfig || runtimeConfig;
+    setRzpError("");
+    savePendingCheckout({
+      orderId: pendingOrderId,
+      customer: { ...form },
+      savedAt: Date.now(),
+    });
+
+    setSubmitting(true);
+    setSubmittingMessage("Connecting to Razorpay Secure Gateway...");
+
+    const callbackUrl = `${window.location.origin}${window.location.pathname}`;
+    const createRes = await createRazorpaySession({
+      orderReferenceId: pendingOrderId,
+      customer: form,
+      callbackUrl,
+      runtimeConfig: cfg,
+    });
+
+    if (createRes.ok && createRes.keyId) {
+      setActiveKeyId(createRes.keyId);
+      setActiveRzpOrderId(createRes.razorpayOrderId);
+      if (createRes.paymentLinkUrl) {
+        setActivePaymentLinkUrl(createRes.paymentLinkUrl);
+      }
+      setShowGatewayConfig(false);
+      setSubmitting(false);
+      setSubmittingMessage("");
+      setStep("razorpay");
+
+      await launchCheckoutPopup(createRes.keyId, createRes.razorpayOrderId, cfg);
+      return;
+    }
+
+    // Fallback 1: Client Key ID available (e.g. VITE_RAZORPAY_KEY_ID or entered Key ID)
+    const fallbackKeyId = serverStatus?.keyId || cfg.keyId.trim();
+    const fallbackLink = serverStatus?.paymentLink || cfg.paymentLinkUrl.trim();
+
+    if (fallbackKeyId) {
+      setActiveKeyId(fallbackKeyId);
+      setActiveRzpOrderId(undefined);
+      if (fallbackLink) setActivePaymentLinkUrl(fallbackLink);
+      setShowGatewayConfig(false);
+      setSubmitting(false);
+      setSubmittingMessage("");
+      setStep("razorpay");
+
+      await launchCheckoutPopup(fallbackKeyId, undefined, cfg);
+      return;
+    }
+
+    // Fallback 2: Direct Razorpay Payment Link URL configured
+    if (fallbackLink && /^https?:\/\//i.test(fallbackLink)) {
+      setActivePaymentLinkUrl(fallbackLink);
+      setShowGatewayConfig(false);
+      setSubmitting(false);
+      setSubmittingMessage("");
+      setStep("razorpay");
+      window.location.href = fallbackLink;
+      return;
+    }
+
+    // Credentials not configured yet -> Open Razorpay step with direct credential input
+    setSubmitting(false);
+    setSubmittingMessage("");
+    setShowGatewayConfig(true);
+    if (createRes.error && createRes.code !== "RAZORPAY_NOT_CONFIGURED" && createRes.code !== "API_UNAVAILABLE") {
+      setRzpError(createRes.error);
+    }
+    setStep("razorpay");
   };
 
   const triggerOrderFlow = (method: PaymentMethod) => {
@@ -242,8 +391,7 @@ export function CheckoutModal({
         finalizeOrder("cod");
       }, 1100);
     } else {
-      setUpiError("");
-      setStep("upi");
+      void initiateRazorpayFlow();
     }
   };
 
@@ -252,54 +400,34 @@ export function CheckoutModal({
     triggerOrderFlow(paymentMethod);
   };
 
-  const handleLaunchUpiApp = (appId: string) => {
-    setSelectedUpiApp(appId);
-    setUpiError("");
-    // Attempt native UPI deep link on mobile browsers
-    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-      window.location.href = upiUri;
-    }
-  };
+  const handleSaveAndConnectRazorpay = () => {
+    const trimmed: RuntimeRazorpayConfig = {
+      keyId: runtimeConfig.keyId.trim(),
+      keySecret: runtimeConfig.keySecret.trim(),
+      paymentLinkUrl: runtimeConfig.paymentLinkUrl.trim(),
+    };
 
-  const handleConfirmUpiPayment = () => {
-    if (submitting) return;
-    setUpiError("");
-
-    if (upiMode === "vpa") {
-      const cleanedVpa = upiVpa.trim();
-      if (!/^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$/.test(cleanedVpa)) {
-        setUpiError("Please enter a valid UPI ID (example: mobile@ybl or name@okaxis).");
-        return;
-      }
-      setSubmitting(true);
-      setSubmittingMessage(`Verifying UPI payment from ${cleanedVpa}...`);
-      window.setTimeout(() => {
-        finalizeOrder("upi", {
-          upiId: cleanedVpa,
-          utrNumber: generateUtr(),
-        });
-      }, 1400);
+    if (!trimmed.keyId && !trimmed.paymentLinkUrl) {
+      setRzpError("Please enter your Razorpay Key ID (rzp_live_... or rzp_test_...) or a Razorpay Payment Link URL.");
       return;
     }
 
-    const cleanedUtr = utrInput.trim();
-    if (cleanedUtr && !/^\d{12}$/.test(cleanedUtr)) {
-      setUpiError("UTR / UPI Reference number must be 12 digits (or leave blank if paid via app).");
-      return;
-    }
-
-    const appName = UPI_APPS.find((a) => a.id === selectedUpiApp)?.name || "UPI App";
-    setSubmitting(true);
-    setSubmittingMessage(`Verifying ₹${UPI_PRICE}.00 UPI payment...`);
-    window.setTimeout(() => {
-      finalizeOrder("upi", {
-        upiApp: appName,
-        utrNumber: cleanedUtr || generateUtr(),
-      });
-    }, 1400);
+    saveRuntimeRazorpayConfig(trimmed);
+    setRuntimeConfig(trimmed);
+    void initiateRazorpayFlow(trimmed);
   };
 
-  const handleSwitchToCodFromUpi = () => {
+  const handleOpenDirectPaymentLink = () => {
+    if (!activePaymentLinkUrl) return;
+    savePendingCheckout({
+      orderId: pendingOrderId,
+      customer: { ...form },
+      savedAt: Date.now(),
+    });
+    window.location.href = activePaymentLinkUrl;
+  };
+
+  const handleSwitchToCod = () => {
     if (submitting) return;
     setPaymentMethod("cod");
     setSubmitting(true);
@@ -309,10 +437,11 @@ export function CheckoutModal({
     }, 1000);
   };
 
-  const copyMerchantUpi = () => {
-    navigator.clipboard?.writeText(MERCHANT_UPI_ID).catch(() => {});
-    setCopiedUpi(true);
-    window.setTimeout(() => setCopiedUpi(false), 2000);
+  const copyPaymentLink = () => {
+    if (!activePaymentLinkUrl) return;
+    navigator.clipboard?.writeText(activePaymentLinkUrl).catch(() => {});
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2000);
   };
 
   const copyOrderId = (id: string) => {
@@ -352,8 +481,7 @@ export function CheckoutModal({
   const isUpiSelected = paymentMethod === "upi";
   const activePrice = isUpiSelected ? UPI_PRICE : COD_PRICE;
   const totalSaving = isUpiSelected ? PRODUCT_DISCOUNT + UPI_DISCOUNT_AMOUNT : PRODUCT_DISCOUNT;
-  const minutesLeft = String(Math.floor(upiSecondsLeft / 60)).padStart(2, "0");
-  const secondsLeft = String(upiSecondsLeft % 60).padStart(2, "0");
+  const isGatewayReady = Boolean(activeKeyId || activePaymentLinkUrl || serverStatus?.configured);
 
   return (
     <div className="checkout-modal" role="dialog" aria-modal="true" aria-label="Checkout">
@@ -368,7 +496,6 @@ export function CheckoutModal({
           </div>
         )}
         <div className="checkout-body" ref={bodyRef}>
-
           {step === "confirmed" && confirmedOrder ? (
             <div className="order-receipt">
               <div className="receipt-topbar">
@@ -397,14 +524,18 @@ export function CheckoutModal({
 
                 {confirmedOrder.paymentMethod === "upi" ? (
                   <div className="receipt-payment-banner paid">
-                    <div className="payment-banner-title">✓ UPI PAYMENT RECEIVED (10% OFF)</div>
+                    <div className="payment-banner-title">✓ RAZORPAY / UPI PAYMENT VERIFIED (10% OFF)</div>
                     <div className="payment-banner-sub">
                       Paid <strong>₹{confirmedOrder.finalAmount}.00</strong>
-                      {confirmedOrder.upiApp ? ` via ${confirmedOrder.upiApp}` : ""}
                       {confirmedOrder.upiId ? ` (${confirmedOrder.upiId})` : ""} • Amount Due on Delivery: <strong>₹0.00</strong>
                     </div>
+                    {confirmedOrder.razorpayPaymentId && (
+                      <div className="payment-banner-utr">
+                        Razorpay Payment ID: {confirmedOrder.razorpayPaymentId}
+                      </div>
+                    )}
                     {confirmedOrder.utrNumber && (
-                      <div className="payment-banner-utr">UPI Ref / UTR: {confirmedOrder.utrNumber}</div>
+                      <div className="payment-banner-utr">Bank RRN / UTR: {confirmedOrder.utrNumber}</div>
                     )}
                   </div>
                 ) : (
@@ -466,7 +597,7 @@ export function CheckoutModal({
                   </div>
                   {confirmedOrder.paymentMethod === "upi" && (
                     <div className="bill-line discount">
-                      <span>UPI Instant Discount ({UPI_DISCOUNT_PERCENT}% OFF)</span>
+                      <span>UPI / Razorpay Instant Discount ({UPI_DISCOUNT_PERCENT}% OFF)</span>
                       <span>- ₹{confirmedOrder.upiDiscount}.00</span>
                     </div>
                   )}
@@ -477,7 +608,7 @@ export function CheckoutModal({
                   <div className="bill-line total">
                     <span>
                       {confirmedOrder.paymentMethod === "upi"
-                        ? "Total Paid (UPI)"
+                        ? "Total Paid via Razorpay"
                         : "Total Payable on Delivery (COD)"}
                     </span>
                     <span>₹{confirmedOrder.finalAmount}.00</span>
@@ -513,13 +644,13 @@ export function CheckoutModal({
                 Continue Shopping
               </button>
             </div>
-          ) : step === "upi" ? (
+          ) : step === "razorpay" ? (
             <div className="upi-step-wrap">
               <div className="upi-header">
                 <button type="button" className="upi-back-btn" onClick={() => setStep("address")}>
                   ← Back
                 </button>
-                <span className="upi-header-title">🔒 Secure UPI Payment</span>
+                <span className="upi-header-title">🔒 Razorpay Secure UPI</span>
                 <button type="button" className="form-close-button upi-close" aria-label="Close" onClick={onClose}>
                   ×
                 </button>
@@ -528,132 +659,139 @@ export function CheckoutModal({
               <div className="upi-amount-banner">
                 <div className="upi-amount-row">
                   <div>
-                    <span className="upi-pay-label">Amount Payable (10% OFF)</span>
+                    <span className="upi-pay-label">Razorpay Payable (10% OFF)</span>
                     <div className="upi-pay-figures">
                       <strong>₹{UPI_PRICE}.00</strong>
                       <del>₹{COD_PRICE}.00</del>
                     </div>
                   </div>
-                  <div className="upi-timer-pill">⏱ {minutesLeft}:{secondsLeft}</div>
+                  <div className="upi-timer-pill">
+                    {activeKeyId?.startsWith("rzp_live_") ? "🟢 LIVE" : "🔒 SECURE"}
+                  </div>
                 </div>
                 <div className="upi-saving-note">
-                  🎉 Extra ₹{UPI_DISCOUNT_AMOUNT} Instant UPI Discount Applied • Total Saved ₹{PRODUCT_DISCOUNT + UPI_DISCOUNT_AMOUNT}!
+                  🎉 Extra ₹{UPI_DISCOUNT_AMOUNT} Instant UPI Discount Applied • Order #{pendingOrderId}
                 </div>
               </div>
 
               <div className="upi-body-inner">
-                <p className="upi-section-heading">1. Tap Your UPI App to Pay ₹{UPI_PRICE}</p>
-                <div className="upi-apps-grid">
-                  {UPI_APPS.map((app) => (
-                    <button
-                      type="button"
-                      key={app.id}
-                      className={`upi-app-tile ${selectedUpiApp === app.id ? "selected" : ""}`}
-                      onClick={() => handleLaunchUpiApp(app.id)}
-                    >
-                      <span
-                        className="upi-app-badge"
-                        style={{ backgroundColor: app.badgeBg, color: app.badgeColor }}
+                {rzpError && <p className="upi-error-msg">{rzpError}</p>}
+
+                {isGatewayReady && !showGatewayConfig ? (
+                  <div className="rzp-live-actions">
+                    {activeKeyId && (
+                      <button
+                        type="button"
+                        className="upi-confirm-btn"
+                        onClick={() => void launchCheckoutPopup(activeKeyId, activeRzpOrderId)}
                       >
-                        {app.short}
-                      </span>
-                      <span className="upi-app-name">{app.name}</span>
-                    </button>
-                  ))}
-                </div>
+                        ⚡ Pay ₹{UPI_PRICE}.00 via Razorpay UPI (GPay / PhonePe / Paytm)
+                      </button>
+                    )}
 
-                <div className="upi-mode-tabs">
-                  <button
-                    type="button"
-                    className={upiMode === "qr" ? "active" : ""}
-                    onClick={() => {
-                      setUpiMode("qr");
-                      setUpiError("");
-                    }}
-                  >
-                    Scan UPI QR
-                  </button>
-                  <button
-                    type="button"
-                    className={upiMode === "vpa" ? "active" : ""}
-                    onClick={() => {
-                      setUpiMode("vpa");
-                      setUpiError("");
-                    }}
-                  >
-                    Enter UPI ID
-                  </button>
-                </div>
+                    {activePaymentLinkUrl && (
+                      <div className="rzp-link-card">
+                        <div className="rzp-link-badge">Direct Razorpay Payment Link</div>
+                        {linkQrDataUrl && (
+                          <div className="upi-qr-frame">
+                            <img src={linkQrDataUrl} alt="Razorpay Payment Link QR" />
+                          </div>
+                        )}
+                        <p className="upi-qr-caption">
+                          Tap below or scan QR to open your direct Razorpay payment page (₹{UPI_PRICE}.00)
+                        </p>
 
-                {upiMode === "qr" ? (
-                  <div className="upi-qr-card">
-                    {qrDataUrl && (
-                      <div className="upi-qr-frame">
-                        <img src={qrDataUrl} alt={`Scan to pay ₹${UPI_PRICE} via UPI`} />
+                        <button
+                          type="button"
+                          className="rzp-direct-link-btn"
+                          onClick={handleOpenDirectPaymentLink}
+                        >
+                          Open Razorpay Payment Link - ₹{UPI_PRICE}.00 ↗
+                        </button>
+
+                        <div className="upi-merchant-row">
+                          <span className="rzp-url-truncate">{activePaymentLinkUrl}</span>
+                          <button type="button" onClick={copyPaymentLink}>
+                            {copiedLink ? "Copied ✓" : "Copy Link"}
+                          </button>
+                        </div>
                       </div>
                     )}
-                    <p className="upi-qr-caption">Scan with GPay, PhonePe, Paytm or any BHIM UPI app</p>
-                    <div className="upi-merchant-row">
-                      <span>UPI ID: <strong>{MERCHANT_UPI_ID}</strong></span>
-                      <button type="button" onClick={copyMerchantUpi}>
-                        {copiedUpi ? "Copied ✓" : "Copy ID"}
+
+                    {!serverStatus?.configured && (
+                      <button
+                        type="button"
+                        className="rzp-edit-keys-link"
+                        onClick={() => setShowGatewayConfig(true)}
+                      >
+                        ⚙️ Update Razorpay Key ID / Token
                       </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rzp-config-card">
+                    <div className="rzp-config-header">
+                      <strong>🔑 Connect Razorpay ID &amp; Secret</strong>
+                      <span>
+                        Enter your Razorpay API credentials below (or set <code>RAZORPAY_KEY_ID</code> &amp;{" "}
+                        <code>RAZORPAY_KEY_SECRET</code> in Vercel Environment Variables).
+                      </span>
                     </div>
 
-                    <div className="upi-utr-box">
+                    <div className="rzp-config-field">
+                      <label>Razorpay Key ID *</label>
                       <input
                         type="text"
-                        inputMode="numeric"
-                        maxLength={12}
-                        placeholder="12-Digit UPI Ref / UTR No. (Optional)"
-                        value={utrInput}
+                        placeholder="rzp_live_xxxxxxxxxxxxxx or rzp_test_..."
+                        value={runtimeConfig.keyId}
                         onChange={(e) => {
-                          setUtrInput(e.target.value.replace(/\D/g, "").slice(0, 12));
-                          setUpiError("");
+                          setRuntimeConfig((prev) => ({ ...prev, keyId: e.target.value }));
+                          setRzpError("");
                         }}
                       />
                     </div>
-                  </div>
-                ) : (
-                  <div className="upi-vpa-card">
-                    <label className="upi-vpa-label">Enter Your UPI ID (VPA)</label>
-                    <input
-                      type="text"
-                      className="upi-vpa-input"
-                      placeholder="e.g. 9876543210@ybl or name@okaxis"
-                      value={upiVpa}
-                      onChange={(e) => {
-                        setUpiVpa(e.target.value);
-                        setUpiError("");
-                      }}
-                    />
-                    <div className="upi-vpa-chips">
-                      {["@ybl", "@okaxis", "@oksbi", "@paytm"].map((suffix) => (
-                        <button
-                          type="button"
-                          key={suffix}
-                          onClick={() => {
-                            const base = upiVpa.split("@")[0] || form.phone;
-                            setUpiVpa(`${base}${suffix}`);
-                            setUpiError("");
-                          }}
-                        >
-                          {suffix}
-                        </button>
-                      ))}
+
+                    <div className="rzp-config-field">
+                      <label>Razorpay Key Secret (Token)</label>
+                      <input
+                        type="password"
+                        placeholder="Enter Razorpay Key Secret"
+                        value={runtimeConfig.keySecret}
+                        onChange={(e) => {
+                          setRuntimeConfig((prev) => ({ ...prev, keySecret: e.target.value }));
+                          setRzpError("");
+                        }}
+                      />
                     </div>
+
+                    <div className="rzp-config-divider">
+                      <span>OR DIRECT PAYMENT LINK</span>
+                    </div>
+
+                    <div className="rzp-config-field">
+                      <label>Razorpay Payment Link URL (Optional)</label>
+                      <input
+                        type="url"
+                        placeholder="https://rzp.io/l/..."
+                        value={runtimeConfig.paymentLinkUrl}
+                        onChange={(e) => {
+                          setRuntimeConfig((prev) => ({ ...prev, paymentLinkUrl: e.target.value }));
+                          setRzpError("");
+                        }}
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      className="upi-confirm-btn"
+                      onClick={handleSaveAndConnectRazorpay}
+                    >
+                      Save &amp; Pay ₹{UPI_PRICE}.00 via Razorpay
+                    </button>
                   </div>
                 )}
 
-                {upiError && <p className="upi-error-msg">{upiError}</p>}
-
-                <button type="button" className="upi-confirm-btn" onClick={handleConfirmUpiPayment}>
-                  {upiMode === "vpa"
-                    ? `Verify & Pay ₹${UPI_PRICE}.00 (10% OFF)`
-                    : `Complete UPI Order - ₹${UPI_PRICE}.00`}
-                </button>
-
-                <button type="button" className="switch-cod-link" onClick={handleSwitchToCodFromUpi}>
+                <button type="button" className="switch-cod-link" onClick={handleSwitchToCod}>
                   Prefer paying on delivery? Place Cash on Delivery Order (Full Payment ₹{COD_PRICE})
                 </button>
               </div>
@@ -755,7 +893,7 @@ export function CheckoutModal({
                       />
                       <div className="pm-texts">
                         <div className="pm-title-row">
-                          <strong>UPI Payment</strong>
+                          <strong>UPI Payment (Razorpay)</strong>
                           <span className="pm-badge green">10% OFF</span>
                         </div>
                         <span className="pm-sub">GPay, PhonePe, Paytm, BHIM • Save ₹{UPI_DISCOUNT_AMOUNT} Extra</span>
@@ -813,7 +951,7 @@ export function CheckoutModal({
                     <span className="free-text">FREE</span>
                   </div>
                   <div className="bill-row final">
-                    <span>{isUpiSelected ? "Payable via UPI (10% OFF)" : "Payable on Delivery (Full)"}</span>
+                    <span>{isUpiSelected ? "Payable via Razorpay UPI (10% OFF)" : "Payable on Delivery (Full)"}</span>
                     <span>₹{activePrice}.00</span>
                   </div>
                 </div>
@@ -824,7 +962,7 @@ export function CheckoutModal({
                     className="cod-button upi-submit-btn"
                     onClick={() => triggerOrderFlow("upi")}
                   >
-                    <span>Pay via UPI (10% OFF) - ₹{UPI_PRICE}.00</span>
+                    <span>Pay via UPI / Razorpay (10% OFF) - ₹{UPI_PRICE}.00</span>
                   </button>
 
                   <button
@@ -875,7 +1013,7 @@ export function MyOrdersModal({
               <div className="empty-orders-box">
                 <div className="empty-orders-icon">🛍️</div>
                 <h3>No Orders Placed Yet</h3>
-                <p>Order Powerful Sink &amp; Drain Cleaner (Buy 1 Get 3 Free) with Cash on Delivery or get 10% OFF on UPI!</p>
+                <p>Order Powerful Sink &amp; Drain Cleaner (Buy 1 Get 3 Free) with Cash on Delivery or get 10% OFF via Razorpay UPI!</p>
                 <button type="button" className="cod-button" onClick={onStartOrder}>
                   <span>Order Now - Starting ₹{UPI_PRICE}.00</span>
                 </button>
@@ -889,7 +1027,7 @@ export function MyOrdersModal({
                       <span>{order.createdAt}</span>
                     </div>
                     <span className={`saved-order-badge ${order.paymentMethod}`}>
-                      {order.paymentMethod === "upi" ? "UPI PAID • 10% OFF" : "COD • FULL PAYMENT"}
+                      {order.paymentMethod === "upi" ? "RAZORPAY PAID • 10% OFF" : "COD • FULL PAYMENT"}
                     </span>
                   </div>
 
@@ -899,9 +1037,10 @@ export function MyOrdersModal({
                       <strong>Powerful Sink &amp; Drain Cleaner (Buy 1 Get 3 Free)</strong>
                       <span>
                         {order.paymentMethod === "upi"
-                          ? `Paid via UPI: ₹${order.finalAmount}.00 (Saved ₹${order.productDiscount + order.upiDiscount})`
+                          ? `Paid via Razorpay: ₹${order.finalAmount}.00 (Saved ₹${order.productDiscount + order.upiDiscount})`
                           : `Payable on Delivery: ₹${order.finalAmount}.00`}
                       </span>
+                      {order.razorpayPaymentId && <small>Payment ID: {order.razorpayPaymentId}</small>}
                       {order.utrNumber && <small>UTR: {order.utrNumber}</small>}
                     </div>
                   </div>

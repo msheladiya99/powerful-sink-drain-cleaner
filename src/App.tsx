@@ -1,15 +1,27 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { CheckoutModal, MyOrdersModal } from "./CheckoutModal";
 import {
   CartIcon,
   DiscountIcon,
   EyeIcon,
-  FieldIcon,
-  FieldIconName,
   MenuIcon,
   SocialIcon,
   StarRating,
   TimelineIcon,
 } from "./icons";
+import {
+  clearPendingCheckout,
+  loadPendingCheckout,
+  loadPlacedOrders,
+  loadRuntimeRazorpayConfig,
+  MRP_PRICE,
+  PlacedOrder,
+  PRODUCT_DISCOUNT,
+  savePlacedOrder,
+  UPI_DISCOUNT_AMOUNT,
+  UPI_PRICE,
+} from "./orderTypes";
+import { verifyRazorpayPayment } from "./razorpayClient";
 
 const images = {
   logo: "/images/logo.png",
@@ -82,53 +94,6 @@ const reviews = [
     comments: 22,
   },
 ];
-
-type FormKey = "phone" | "name" | "address1" | "address2" | "pincode" | "city" | "state";
-type FormState = Record<FormKey, string>;
-type FormErrors = Partial<Record<FormKey, string>>;
-
-const initialForm: FormState = {
-  phone: "",
-  name: "",
-  address1: "",
-  address2: "",
-  pincode: "",
-  city: "",
-  state: "",
-};
-
-const ORDER_PRICE = 599;
-const ORDER_MRP = 999;
-const UPI_OFF_PERCENT = 10;
-
-// Public Razorpay Key ID — safe for frontend. Set via VITE_RAZORPAY_KEY_ID env
-// (Vercel → Settings → Environment Variables) or paste it directly below.
-const RAZORPAY_KEY_ID: string = (import.meta.env.VITE_RAZORPAY_KEY_ID as string | undefined) ?? "";
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
-  }
-}
-
-let razorpayLoading: Promise<boolean> | null = null;
-
-function loadRazorpayScript(): Promise<boolean> {
-  if (window.Razorpay) return Promise.resolve(true);
-  if (razorpayLoading) return razorpayLoading;
-  razorpayLoading = new Promise((resolve) => {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => {
-      razorpayLoading = null;
-      resolve(false);
-    };
-    document.body.appendChild(script);
-  });
-  return razorpayLoading;
-}
 
 function ordinal(day: number) {
   const suffixes = ["th", "st", "nd", "rd"];
@@ -282,22 +247,91 @@ function OrderButton({
 export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [callbackConfirmedOrder, setCallbackConfirmedOrder] = useState<PlacedOrder | null>(null);
+  const [ordersModalOpen, setOrdersModalOpen] = useState(false);
+  const [placedOrders, setPlacedOrders] = useState<PlacedOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [viewerCount, setViewerCount] = useState(68);
   const [stickyVisible, setStickyVisible] = useState(false);
-  const [form, setForm] = useState<FormState>(initialForm);
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [orderPlaced, setOrderPlaced] = useState(false);
-  const [orderNumber, setOrderNumber] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
-  const [placingOrder, setPlacingOrder] = useState(false);
-  const [paymentId, setPaymentId] = useState("");
-  const [paymentError, setPaymentError] = useState("");
   const deliveryDates = getDeliveryDates();
 
-  const upiDiscount = Math.round((ORDER_PRICE * UPI_OFF_PERCENT) / 100);
-  const orderTotal = paymentMethod === "upi" ? ORDER_PRICE - upiDiscount : ORDER_PRICE;
-  const totalSaving = ORDER_MRP - orderTotal;
+  useEffect(() => {
+    setPlacedOrders(loadPlacedOrders());
+
+    // Handle automatic redirect return from Direct Razorpay Payment Link
+    const params = new URLSearchParams(window.location.search);
+    const paymentId = params.get("razorpay_payment_id");
+    const linkId = params.get("razorpay_payment_link_id") || undefined;
+    const linkRefId = params.get("razorpay_payment_link_reference_id") || undefined;
+    const linkStatus = params.get("razorpay_payment_link_status") || undefined;
+    const orderId = params.get("razorpay_order_id") || undefined;
+    const signature = params.get("razorpay_signature") || undefined;
+
+    if (paymentId && (!linkStatus || linkStatus === "paid")) {
+      const runtimeConfig = loadRuntimeRazorpayConfig();
+      const pending = loadPendingCheckout();
+
+      // Clean callback query params from URL bar
+      window.history.replaceState({}, "", window.location.pathname);
+
+      void (async () => {
+        const verifyRes = await verifyRazorpayPayment({
+          razorpay_payment_id: paymentId,
+          razorpay_order_id: orderId,
+          razorpay_signature: signature,
+          razorpay_payment_link_id: linkId,
+          razorpay_payment_link_reference_id: linkRefId,
+          razorpay_payment_link_status: linkStatus,
+          runtimeConfig,
+        });
+
+        if (!verifyRes.verified && signature) {
+          return;
+        }
+
+        const dates = getDeliveryDates();
+        const confirmed: PlacedOrder = {
+          orderId: linkRefId || pending?.orderId || `SR-${Date.now().toString().slice(-6)}`,
+          createdAt: new Date().toLocaleString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          orderedDateLabel: dates.ordered,
+          readyDateLabel: dates.ready,
+          deliveredDateLabel: dates.delivered,
+          paymentMethod: "upi",
+          mrp: MRP_PRICE,
+          productDiscount: PRODUCT_DISCOUNT,
+          upiDiscount: UPI_DISCOUNT_AMOUNT,
+          finalAmount: UPI_PRICE,
+          upiApp: "Razorpay Payment Link",
+          upiId: verifyRes.vpa || undefined,
+          utrNumber: verifyRes.utrNumber || undefined,
+          razorpayPaymentId: paymentId,
+          razorpayOrderId: orderId,
+          razorpayPaymentLinkId: linkId,
+          customer: pending?.customer || {
+            phone: "",
+            name: "Verified Customer",
+            address1: "Confirmed via Razorpay Payment Link",
+            address2: "",
+            pincode: "",
+            city: "",
+            state: "",
+          },
+        };
+
+        clearPendingCheckout();
+        const updated = savePlacedOrder(confirmed);
+        setPlacedOrders(updated);
+        setCallbackConfirmedOrder(confirmed);
+        setCheckoutOpen(true);
+      })();
+    }
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -314,17 +348,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = menuOpen || checkoutOpen ? "hidden" : "";
+    document.body.style.overflow = menuOpen || checkoutOpen || ordersModalOpen ? "hidden" : "";
     return () => {
       document.body.style.overflow = "";
     };
-  }, [menuOpen, checkoutOpen]);
+  }, [menuOpen, checkoutOpen, ordersModalOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMenuOpen(false);
         setCheckoutOpen(false);
+        setOrdersModalOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -340,113 +375,10 @@ export default function App() {
     }, 650);
   };
 
-  const closeCheckout = () => {
-    setCheckoutOpen(false);
-    if (orderPlaced) {
-      setOrderPlaced(false);
-      setForm(initialForm);
-      setPaymentMethod("cod");
-      setPaymentId("");
-      setPaymentError("");
-    }
+  const handleOrderPlaced = (order: PlacedOrder) => {
+    const updated = savePlacedOrder(order);
+    setPlacedOrders(updated);
   };
-
-  const updateField = (key: FormKey, value: string) => {
-    let nextValue = value;
-    if (key === "phone") nextValue = value.replace(/\D/g, "").slice(0, 10);
-    if (key === "pincode") nextValue = value.replace(/\D/g, "").slice(0, 6);
-
-    setForm((current) => ({ ...current, [key]: nextValue }));
-    if (errors[key]) {
-      setErrors((current) => ({ ...current, [key]: undefined }));
-    }
-  };
-
-  const finalizeOrder = (paidPaymentId = "") => {
-    setOrderNumber(`SR${Date.now().toString().slice(-8)}`);
-    setPaymentId(paidPaymentId);
-    setOrderPlaced(true);
-    setPlacingOrder(false);
-  };
-
-  const submitOrder = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextErrors: FormErrors = {};
-
-    if (!/^\d{10}$/.test(form.phone)) nextErrors.phone = "Enter a valid 10-digit phone number.";
-    if (!form.name.trim()) nextErrors.name = "Please enter your full name.";
-    if (!form.address1.trim()) nextErrors.address1 = "Please enter your delivery address.";
-    if (!/^\d{6}$/.test(form.pincode)) nextErrors.pincode = "Enter a valid 6-digit pincode.";
-    if (!form.city.trim()) nextErrors.city = "Please enter your city.";
-    if (!form.state.trim()) nextErrors.state = "Please enter your state.";
-
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-
-    setPaymentError("");
-
-    // UPI → real Razorpay checkout (when Key ID is configured)
-    if (paymentMethod === "upi" && RAZORPAY_KEY_ID) {
-      setPlacingOrder(true);
-      const loaded = await loadRazorpayScript();
-      if (!loaded || !window.Razorpay) {
-        setPlacingOrder(false);
-        setPaymentError("Payment gateway could not load. Check your internet and try again, or choose Cash on Delivery.");
-        return;
-      }
-      const razorpay = new window.Razorpay({
-        key: RAZORPAY_KEY_ID,
-        amount: orderTotal * 100, // paise
-        currency: "INR",
-        name: "Shopryt",
-        description: "Powerful Sink & Drain Cleaner - Buy 1 Get 3 Free",
-        prefill: { name: form.name, contact: form.phone },
-        notes: {
-          address: `${form.address1}${form.address2 ? ", " + form.address2 : ""}, ${form.city}, ${form.state} - ${form.pincode}`,
-          order_for: "Powerful Sink & Drain Cleaner - Buy 1 Get 3 Free",
-        },
-        theme: { color: "#005295" },
-        modal: { ondismiss: () => setPlacingOrder(false) },
-        handler: (response: { razorpay_payment_id?: string }) => {
-          finalizeOrder(response.razorpay_payment_id ?? "");
-        },
-      });
-      razorpay.open();
-      return;
-    }
-
-    // COD (or UPI fallback until Key ID is configured)
-    setPlacingOrder(true);
-    window.setTimeout(() => finalizeOrder(), 1100);
-  };
-
-  const formFields: Array<{
-    key: FormKey;
-    label: string;
-    placeholder: string;
-    icon: FieldIconName;
-    required?: boolean;
-    inputMode?: "numeric" | "text";
-  }> = [
-    { key: "phone", label: "Phone No.", placeholder: "Phone Number", icon: "phone", required: true, inputMode: "numeric" },
-    { key: "name", label: "Full Name", placeholder: "Full Name", icon: "user", required: true },
-    {
-      key: "address1",
-      label: "Address1",
-      placeholder: "Full Address-House No. & Colony/Apartment",
-      icon: "pin",
-      required: true,
-    },
-    {
-      key: "address2",
-      label: "Address 2",
-      placeholder: "Nearby School/Shop/Hospital",
-      icon: "home",
-    },
-    { key: "pincode", label: "Pincode", placeholder: "Pincode", icon: "mail", required: true, inputMode: "numeric" },
-    { key: "city", label: "City", placeholder: "City", icon: "city", required: true },
-    { key: "state", label: "State", placeholder: "State", icon: "state", required: true },
-  ];
 
   return (
     <div className="site-shell">
@@ -463,8 +395,14 @@ export default function App() {
           </a>
         </div>
 
-        <button className="nav-icon-button cart-button" type="button" aria-label="Shopping cart">
+        <button
+          className="nav-icon-button cart-button"
+          type="button"
+          aria-label="My orders"
+          onClick={() => setOrdersModalOpen(true)}
+        >
           <CartIcon />
+          {placedOrders.length > 0 && <span className="cart-order-badge">{placedOrders.length}</span>}
         </button>
       </nav>
 
@@ -646,229 +584,41 @@ export default function App() {
         </p>
       </footer>
 
-      {stickyVisible && !checkoutOpen && (
+      {stickyVisible && !checkoutOpen && !ordersModalOpen && (
         <div className="sticky-order">
           <OrderButton loading={loading} onClick={openCheckout} sticky />
         </div>
       )}
 
       {checkoutOpen && (
-        <div className="checkout-modal" role="dialog" aria-modal="true" aria-label="Checkout">
-          <div className="checkout-dialog">
-            <div className="checkout-body">
-              {orderPlaced ? (
-                <div className="order-success">
-                  <button className="success-close" type="button" aria-label="Close" onClick={closeCheckout}>
-                    ×
-                  </button>
-                  <div className="success-icon">✓</div>
-                  <h2>Order Placed Successfully!</h2>
-                  <p>
-                    Thank you, {form.name}. Your order has been received
-                    {paymentMethod === "upi" ? " — complete your UPI payment to confirm it." : " and will be delivered soon."}
-                  </p>
-                  <div className="success-order-number">Order ID: {orderNumber}</div>
-                  <div className="success-summary">
-                    <img src={images.product} alt="Powerful Sink and Drain Cleaner" />
-                    <div>
-                      <strong>Powerful Sink &amp; Drain Cleaner</strong>
-                      <span>Buy 1 Get 3 Free</span>
-                      <b>₹{orderTotal}.00</b>
-                    </div>
-                  </div>
-                  <div className="success-details">
-                    <div>
-                      <span>Payment Method</span>
-                      <b>{paymentMethod === "upi" ? "UPI (Prepaid)" : "Cash on Delivery"}</b>
-                    </div>
-                    <div>
-                      <span>Payment Status</span>
-                      <b className={paymentId ? "paid" : ""}>
-                        {paymentMethod === "upi"
-                          ? paymentId
-                            ? `₹${orderTotal}.00 Paid ✓`
-                            : `₹${orderTotal}.00 Pending`
-                          : `₹${orderTotal}.00 Due`}
-                      </b>
-                    </div>
-                    {paymentId && (
-                      <div>
-                        <span>Payment ID</span>
-                        <b>{paymentId}</b>
-                      </div>
-                    )}
-                    <div>
-                      <span>Expected Delivery</span>
-                      <b>{deliveryDates.delivered}</b>
-                    </div>
-                    <div>
-                      <span>Deliver To</span>
-                      <b>
-                        {form.city}, {form.state} - {form.pincode}
-                      </b>
-                    </div>
-                  </div>
-                  <p className="success-note">
-                    {paymentMethod === "upi"
-                      ? paymentId
-                        ? `Payment of ₹${orderTotal}.00 received successfully via Razorpay. Your order is confirmed — our team will contact you on ${form.phone} before dispatch.`
-                        : `A secure UPI payment link has been sent via SMS & WhatsApp to ${form.phone}. Pay ₹${orderTotal}.00 to confirm your order (10% OFF already applied).`
-                      : `Our team will contact you on ${form.phone} to confirm your order. Please keep ₹${orderTotal}.00 ready at the time of delivery.`}
-                  </p>
-                  <button type="button" className="continue-button" onClick={closeCheckout}>
-                    Continue Shopping
-                  </button>
-                </div>
-              ) : (
-                <form autoComplete="off" onSubmit={submitOrder}>
-                  <div className="shipping-banner">
-                    <span>👉Please Enter your Full and Correct Delivery Address</span>
-                    <button type="button" className="form-close-button" aria-label="Close checkout" onClick={closeCheckout}>
-                      ×
-                    </button>
-                  </div>
+        <CheckoutModal
+          productImage={images.product}
+          paymentIconsImage={images.payment}
+          deliveryDates={deliveryDates}
+          initialConfirmedOrder={callbackConfirmedOrder}
+          onClose={() => {
+            setCallbackConfirmedOrder(null);
+            setCheckoutOpen(false);
+          }}
+          onOrderPlaced={handleOrderPlaced}
+          onOpenMyOrders={() => {
+            setCallbackConfirmedOrder(null);
+            setCheckoutOpen(false);
+            setOrdersModalOpen(true);
+          }}
+        />
+      )}
 
-                  <div className="saving-banner">🎉 You're saving ₹{totalSaving} 🎉!</div>
-
-                  <div className="checkout-product">
-                    <div className="checkout-product-image">
-                      <img src={images.product} alt="Product" />
-                    </div>
-                    <div className="checkout-product-info">
-                      <h6>
-                        <strong>Powerful Sink &amp; Drain Cle...</strong>
-                      </h6>
-                      <div className="checkout-prices">
-                        <span className="checkout-old-price">₹999.00</span>
-                        <span className="checkout-current-price">₹599.00</span>
-                      </div>
-                      <p className="discount-label">40% Off</p>
-                    </div>
-                  </div>
-
-                  <div className="offer-wrap">
-                    <label className="offer-option active">
-                      <span className="radio-wrap">
-                        <input type="radio" name="quantity" value="buy 1" defaultChecked readOnly />
-                      </span>
-                      <span className="offer-text">
-                        <strong>BUY 1 GET 3</strong> - <span>₹ 599</span>
-                      </span>
-                    </label>
-                  </div>
-
-                  <div className="checkout-form">
-                    <h4 className="shipping-details-title">Enter Shipping Details</h4>
-                    {formFields.map((field) => (
-                      <div className="form-field" key={field.key}>
-                        <label className="form-label">
-                          {field.label}
-                          {field.required && <span className="required">*</span>}
-                        </label>
-                        <div className={`input-group ${errors[field.key] ? "has-error" : ""}`}>
-                          <span className="input-icon">
-                            <FieldIcon name={field.icon} />
-                          </span>
-                          <input
-                            type="text"
-                            inputMode={field.inputMode}
-                            className="form-control"
-                            placeholder={field.placeholder}
-                            aria-label={field.label}
-                            required={field.required}
-                            value={form[field.key]}
-                            onChange={(event) => updateField(field.key, event.target.value)}
-                          />
-                        </div>
-                        {errors[field.key] && <p className="field-error">{errors[field.key]}</p>}
-                      </div>
-                    ))}
-
-                    <h4 className="shipping-details-title payment-title">Select Payment Method</h4>
-                    <div className="payment-methods">
-                      <label className={`payment-option ${paymentMethod === "cod" ? "active" : ""}`}>
-                        <span className="radio-wrap">
-                          <input
-                            type="radio"
-                            name="payment-method"
-                            checked={paymentMethod === "cod"}
-                            onChange={() => setPaymentMethod("cod")}
-                          />
-                        </span>
-                        <span className="payment-text">
-                          <strong>Cash on Delivery</strong>
-                          <span>Pay full amount when your order arrives</span>
-                        </span>
-                        <b className="payment-price">₹{ORDER_PRICE}</b>
-                      </label>
-
-                      <label className={`payment-option upi ${paymentMethod === "upi" ? "active" : ""}`}>
-                        <span className="radio-wrap">
-                          <input
-                            type="radio"
-                            name="payment-method"
-                            checked={paymentMethod === "upi"}
-                            onChange={() => setPaymentMethod("upi")}
-                          />
-                        </span>
-                        <span className="payment-text">
-                          <strong>
-                            UPI Payment <em className="upi-badge">10% OFF</em>
-                          </strong>
-                          <span>Pay now via GPay / PhonePe / Paytm</span>
-                        </span>
-                        <b className="payment-price">
-                          <del>₹{ORDER_PRICE}</del> ₹{ORDER_PRICE - upiDiscount}
-                        </b>
-                      </label>
-                    </div>
-
-                    <div className="price-summary">
-                      <div>
-                        <span>Order Total (Buy 1 Get 3 Free)</span>
-                        <span>₹{ORDER_PRICE}.00</span>
-                      </div>
-                      {paymentMethod === "upi" && (
-                        <div className="summary-discount">
-                          <span>UPI Discount (10% OFF)</span>
-                          <span>− ₹{upiDiscount}.00</span>
-                        </div>
-                      )}
-                      <div>
-                        <span>Delivery Charges</span>
-                        <span className="free">FREE</span>
-                      </div>
-                      <div className="summary-total">
-                        <span>{paymentMethod === "upi" ? "Pay Now" : "Pay on Delivery"}</span>
-                        <b>₹{orderTotal}.00</b>
-                      </div>
-                    </div>
-
-                    {paymentError && <p className="field-error payment-error">{paymentError}</p>}
-                    <button
-                      type="submit"
-                      className={`cod-button ${paymentMethod === "upi" ? "upi-pay" : ""}`}
-                      disabled={placingOrder}
-                    >
-                      <span>
-                        {placingOrder
-                          ? "Processing Your Order..."
-                          : paymentMethod === "upi"
-                            ? `Pay ₹${orderTotal}.00 via UPI`
-                            : `Cash On Delivery - ₹${ORDER_PRICE}.00`}
-                      </span>
-                      {placingOrder && <span className="button-loader" aria-label="Processing" />}
-                    </button>
-                  </div>
-
-                  <div className="payment-icons">
-                    <img src={images.payment} alt="Accepted payment methods" />
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-        </div>
+      {ordersModalOpen && (
+        <MyOrdersModal
+          orders={placedOrders}
+          productImage={images.product}
+          onClose={() => setOrdersModalOpen(false)}
+          onStartOrder={() => {
+            setOrdersModalOpen(false);
+            setCheckoutOpen(true);
+          }}
+        />
       )}
     </div>
   );
