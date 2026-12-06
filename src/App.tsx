@@ -97,6 +97,10 @@ const initialForm: FormState = {
   state: "",
 };
 
+const ORDER_PRICE = 599;
+const ORDER_MRP = 999;
+const UPI_OFF_PERCENT = 10;
+
 function ordinal(day: number) {
   const suffixes = ["th", "st", "nd", "rd"];
   const value = day % 100;
@@ -256,7 +260,13 @@ export default function App() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "upi">("cod");
+  const [placingOrder, setPlacingOrder] = useState(false);
   const deliveryDates = getDeliveryDates();
+
+  const upiDiscount = Math.round((ORDER_PRICE * UPI_OFF_PERCENT) / 100);
+  const orderTotal = paymentMethod === "upi" ? ORDER_PRICE - upiDiscount : ORDER_PRICE;
+  const totalSaving = ORDER_MRP - orderTotal;
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -301,6 +311,11 @@ export default function App() {
 
   const closeCheckout = () => {
     setCheckoutOpen(false);
+    if (orderPlaced) {
+      setOrderPlaced(false);
+      setForm(initialForm);
+      setPaymentMethod("cod");
+    }
   };
 
   const updateField = (key: FormKey, value: string) => {
@@ -328,8 +343,12 @@ export default function App() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    setOrderNumber(`SR${Date.now().toString().slice(-8)}`);
-    setOrderPlaced(true);
+    setPlacingOrder(true);
+    window.setTimeout(() => {
+      setOrderNumber(`SR${Date.now().toString().slice(-8)}`);
+      setOrderPlaced(true);
+      setPlacingOrder(false);
+    }, 1100);
   };
 
   const formFields: Array<{
@@ -575,17 +594,44 @@ export default function App() {
                   </button>
                   <div className="success-icon">✓</div>
                   <h2>Order Placed Successfully!</h2>
-                  <p>Thank you, {form.name}. Your Cash on Delivery order has been received.</p>
+                  <p>
+                    Thank you, {form.name}. Your order has been received
+                    {paymentMethod === "upi" ? " — complete your UPI payment to confirm it." : " and will be delivered soon."}
+                  </p>
                   <div className="success-order-number">Order ID: {orderNumber}</div>
                   <div className="success-summary">
                     <img src={images.product} alt="Powerful Sink and Drain Cleaner" />
                     <div>
                       <strong>Powerful Sink &amp; Drain Cleaner</strong>
                       <span>Buy 1 Get 3 Free</span>
-                      <b>₹599.00</b>
+                      <b>₹{orderTotal}.00</b>
                     </div>
                   </div>
-                  <p className="success-note">Our team will contact you on {form.phone} to confirm your order.</p>
+                  <div className="success-details">
+                    <div>
+                      <span>Payment Method</span>
+                      <b>{paymentMethod === "upi" ? "UPI (Prepaid)" : "Cash on Delivery"}</b>
+                    </div>
+                    <div>
+                      <span>{paymentMethod === "upi" ? "Amount Payable" : "Pay on Delivery"}</span>
+                      <b className={paymentMethod === "upi" ? "paid" : ""}>₹{orderTotal}.00</b>
+                    </div>
+                    <div>
+                      <span>Expected Delivery</span>
+                      <b>{deliveryDates.delivered}</b>
+                    </div>
+                    <div>
+                      <span>Deliver To</span>
+                      <b>
+                        {form.city}, {form.state} - {form.pincode}
+                      </b>
+                    </div>
+                  </div>
+                  <p className="success-note">
+                    {paymentMethod === "upi"
+                      ? `A secure UPI payment link has been sent via SMS & WhatsApp to ${form.phone}. Pay ₹${orderTotal}.00 to confirm your order (10% OFF already applied).`
+                      : `Our team will contact you on ${form.phone} to confirm your order. Please keep ₹${orderTotal}.00 ready at the time of delivery.`}
+                  </p>
                   <button type="button" className="continue-button" onClick={closeCheckout}>
                     Continue Shopping
                   </button>
@@ -599,7 +645,7 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="saving-banner">🎉 You're saving ₹400 🎉!</div>
+                  <div className="saving-banner">🎉 You're saving ₹{totalSaving} 🎉!</div>
 
                   <div className="checkout-product">
                     <div className="checkout-product-image">
@@ -655,8 +701,79 @@ export default function App() {
                       </div>
                     ))}
 
-                    <button type="submit" className="cod-button">
-                      <span>Cash On Delivery - ₹599.00</span>
+                    <h4 className="shipping-details-title payment-title">Select Payment Method</h4>
+                    <div className="payment-methods">
+                      <label className={`payment-option ${paymentMethod === "cod" ? "active" : ""}`}>
+                        <span className="radio-wrap">
+                          <input
+                            type="radio"
+                            name="payment-method"
+                            checked={paymentMethod === "cod"}
+                            onChange={() => setPaymentMethod("cod")}
+                          />
+                        </span>
+                        <span className="payment-text">
+                          <strong>Cash on Delivery</strong>
+                          <span>Pay full amount when your order arrives</span>
+                        </span>
+                        <b className="payment-price">₹{ORDER_PRICE}</b>
+                      </label>
+
+                      <label className={`payment-option upi ${paymentMethod === "upi" ? "active" : ""}`}>
+                        <span className="radio-wrap">
+                          <input
+                            type="radio"
+                            name="payment-method"
+                            checked={paymentMethod === "upi"}
+                            onChange={() => setPaymentMethod("upi")}
+                          />
+                        </span>
+                        <span className="payment-text">
+                          <strong>
+                            UPI Payment <em className="upi-badge">10% OFF</em>
+                          </strong>
+                          <span>Pay now via GPay / PhonePe / Paytm</span>
+                        </span>
+                        <b className="payment-price">
+                          <del>₹{ORDER_PRICE}</del> ₹{ORDER_PRICE - upiDiscount}
+                        </b>
+                      </label>
+                    </div>
+
+                    <div className="price-summary">
+                      <div>
+                        <span>Order Total (Buy 1 Get 3 Free)</span>
+                        <span>₹{ORDER_PRICE}.00</span>
+                      </div>
+                      {paymentMethod === "upi" && (
+                        <div className="summary-discount">
+                          <span>UPI Discount (10% OFF)</span>
+                          <span>− ₹{upiDiscount}.00</span>
+                        </div>
+                      )}
+                      <div>
+                        <span>Delivery Charges</span>
+                        <span className="free">FREE</span>
+                      </div>
+                      <div className="summary-total">
+                        <span>{paymentMethod === "upi" ? "Pay Now" : "Pay on Delivery"}</span>
+                        <b>₹{orderTotal}.00</b>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className={`cod-button ${paymentMethod === "upi" ? "upi-pay" : ""}`}
+                      disabled={placingOrder}
+                    >
+                      <span>
+                        {placingOrder
+                          ? "Processing Your Order..."
+                          : paymentMethod === "upi"
+                            ? `Pay ₹${orderTotal}.00 via UPI`
+                            : `Cash On Delivery - ₹${ORDER_PRICE}.00`}
+                      </span>
+                      {placingOrder && <span className="button-loader" aria-label="Processing" />}
                     </button>
                   </div>
 

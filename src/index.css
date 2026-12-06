@@ -1369,6 +1369,183 @@ a {
   cursor: pointer;
 }
 
+.payment-title {
+  margin-top: 16px;
+}
+
+.payment-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.payment-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid #c9c9c9;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.payment-option.active {
+  border-color: #005295;
+  background: #eef5fb;
+  box-shadow: 0 6px 14px rgba(0, 82, 149, 0.16);
+}
+
+.payment-option.upi.active {
+  border-color: #2f874c;
+  background: #eef8f0;
+  box-shadow: 0 6px 14px rgba(47, 135, 76, 0.18);
+}
+
+.payment-option .radio-wrap {
+  width: 24px;
+  min-width: 24px;
+}
+
+.payment-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.payment-text strong {
+  color: #111111;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.payment-text span {
+  color: #6c757d;
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.upi-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: #f43648;
+  color: #ffffff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 16px;
+  vertical-align: middle;
+}
+
+.payment-price {
+  flex: 0 0 auto;
+  color: #111111;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payment-price del {
+  margin-right: 4px;
+  color: #999999;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.price-summary {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px dashed #c9c9c9;
+  border-radius: 10px;
+  background: #fafafa;
+  font-size: 14px;
+}
+
+.price-summary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  color: #444444;
+}
+
+.price-summary .summary-discount {
+  color: #2f874c;
+  font-weight: 600;
+}
+
+.price-summary .free {
+  color: #2f874c;
+  font-weight: 600;
+}
+
+.price-summary .summary-total {
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid #e0e0e0;
+  color: #111111;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.price-summary .summary-total b {
+  color: #c82828;
+}
+
+.cod-button.upi-pay {
+  background: #2f874c;
+}
+
+.cod-button:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.success-details {
+  margin: 0 0 18px;
+  overflow: hidden;
+  border: 1px solid #dddddd;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.success-details > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+.success-details > div:not(:last-child) {
+  border-bottom: 1px solid #eeeeee;
+}
+
+.success-details span {
+  flex: 0 0 auto;
+  color: #777777;
+}
+
+.success-details b {
+  color: #111111;
+  font-weight: 700;
+  text-align: right;
+}
+
+.success-details b.paid {
+  color: #2f874c;
+}
+
 @keyframes blink {
   0%,
   90%,
